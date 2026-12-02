@@ -543,6 +543,7 @@ public class ViewerActivity extends Activity {
         final boolean ics = ext.equals("ics");
         final boolean json = ext.equals("json");
         final boolean zap = ext.equals("txt");
+        final boolean csv = ext.equals("csv") || ext.equals("tsv");
         final int[] limite = {zap ? 3000 : 800};
         limpar();
         final int token = mboxToken;
@@ -551,7 +552,7 @@ public class ViewerActivity extends Activity {
         col.setOrientation(LinearLayout.VERTICAL);
         col.setBackgroundColor(Ui.BG);
         final android.widget.EditText busca = new android.widget.EditText(this);
-        busca.setHint(ics ? "Buscar evento, data ou local" : (json ? "Buscar no arquivo" : zap ? "Buscar nas mensagens" : "Buscar nome ou número de telefone"));
+        busca.setHint(ics ? "Buscar evento, data ou local" : (json || csv ? "Buscar nome ou telefone" : zap ? "Buscar nas mensagens" : "Buscar nome ou número de telefone"));
         busca.setHintTextColor(Ui.SUB);
         busca.setTextColor(Ui.TEXT);
         busca.setTextSize(15);
@@ -588,7 +589,8 @@ public class ViewerActivity extends Activity {
                 for (Formatador.Bloco b : todos) {
                     boolean ok;
                     if (b.busca == null) {
-                        ok = q.isEmpty() || contem(b.titulo, q) || contem(b.corpo, q);
+                        ok = q.isEmpty() || contem(b.titulo, q) || contem(b.corpo, q)
+                                || (qd.length() >= 3 && b.dig != null && b.dig.contains(qd));
                     } else {
                         ok = q.isEmpty() || b.busca.contains(q)
                                 || (qd.length() >= 3 && b.busca.replaceAll("\\D", "").contains(qd));
@@ -612,7 +614,7 @@ public class ViewerActivity extends Activity {
                     sb.append(zap ? "\n" : "\n");
                 }
                 t.setText(sb);
-                cont.setText(n + " de " + todos.size() + (ics ? " eventos" : (json ? " itens" : (zap ? " mensagens" : " contatos")))
+                cont.setText(n + " de " + todos.size() + (ics ? " eventos" : (json || csv ? " itens" : (zap ? " mensagens" : " contatos")))
                         + (n > lim ? " (mostrando " + lim + ")" : ""));
                 mais.setVisibility(n > lim ? View.VISIBLE : View.GONE);
             }

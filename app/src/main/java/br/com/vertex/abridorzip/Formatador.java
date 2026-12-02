@@ -19,6 +19,7 @@ final class Formatador {
         String corpo = "";
         long ordem = Long.MAX_VALUE;
         String dia;
+        String dig;
         int cor;
         String busca = "";
     }
@@ -28,11 +29,13 @@ final class Formatador {
 
     static boolean suporta(File f) {
         String e = Tipos.ext(f.getName());
-        return e.equals("ics") || e.equals("vcf") || e.equals("json") || ehZap(f);
+        return e.equals("ics") || e.equals("vcf") || e.equals("json") || e.equals("csv") || e.equals("tsv") || ehZap(f);
     }
 
     static List<Bloco> ler(File f) throws Exception {
         if (ehZap(f)) return lerZap(f);
+        String ex0 = Tipos.ext(f.getName());
+        if (ex0.equals("csv") || ex0.equals("tsv")) return lerCsv(f);
         byte[] b = lerTudo(f, 30L * 1024 * 1024);
         String s = new String(b, "UTF-8").replace("\r\n", "\n").replace('\r', '\n');
         // junta linhas dobradas (começam com espaço ou tab)
@@ -299,5 +302,161 @@ final class Formatador {
             br.close();
         }
         return out;
+    }
+
+    // ---------- CSV / TSV (contatos do Google etc.) ----------
+    private static String trad(String h) {
+        String x = h.trim();
+        String[][] mapa = {{"Given Name", "Nome"}, {"Family Name", "Sobrenome"}, {"Additional Name", "Nome do meio"},
+                {"Notes", "Notas"}, {"Birthday", "Aniversário"}, {"Nickname", "Apelido"}, {"Occupation", "Profissão"},
+                {"Organization 1 - Name", "Empresa"}, {"Organization 1 - Title", "Cargo"},
+                {"Organization 1 - Department", "Departamento"}, {"Location", "Local"}, {"Gender", "Sexo"},
+                {"Website 1 - Value", "Site"}, {"Address 1 - Formatted", "Endereço"}};
+        for (String[] m : mapa) if (m[0].equalsIgnoreCase(x)) return m[1];
+        return x;
+    }
+
+    private static String tipoLegivel(String t) {
+        String u = t.trim().toLowerCase(Locale.ROOT).replace("*", "").trim();
+        if (u.equals("mobile") || u.equals("cell")) return "Celular";
+        if (u.equals("home") || u.equals("casa")) return "Casa";
+        if (u.equals("work") || u.equals("trabalho")) return "Trabalho";
+        if (u.equals("other") || u.equals("outro")) return "Outro";
+        if (u.equals("main")) return "Principal";
+        return t.replace("*", "").trim();
+    }
+
+    private static boolean ehCelulaTipo(String h) {
+        return h.endsWith(" - Type");
+    }
+
+    static List<Bloco> lerCsv(File f) throws Exception {
+        java.io.BufferedReader br = new java.io.BufferedReader(
+                new java.io.InputStreamReader(new FileInputStream(f), "UTF-8"), 1 << 16);
+        List<Bloco> out = new ArrayList<>();
+        try {
+            br.mark(1 << 16);
+            String primeira = br.readLine();
+            br.reset();
+            if (primeira == null) return out;
+            int nv = 0, np = 0, nt = 0;
+            for (int i = 0; i < primeira.length(); i++) {
+                char ch = primeira.charAt(i);
+                if (ch == ',') nv++;
+                else if (ch == ';') np++;
+                else if (ch == '\t') nt++;
+            }
+            char delim = nt > nv && nt > np ? '\t' : (np > nv ? ';' : ',');
+            List<String> head = null;
+            List<String> row = new ArrayList<>();
+            StringBuilder cell = new StringBuilder();
+            boolean q = false;
+            boolean ultimo = false;
+            int c;
+            while (true) {
+                c = br.read();
+                boolean fim = c == -1;
+                char ch = fim ? '\n' : (char) c;
+                if (q && !fim) {
+                    if (ch == '"') {
+                        br.mark(1);
+                        int nx = br.read();
+                        if (nx == '"') {
+                            cell.append('"');
+                        } else {
+                            q = false;
+                            if (nx != -1) br.reset();
+                        }
+                    } else {
+                        cell.append(ch);
+                    }
+                    continue;
+                }
+                if (!fim && ch == '"' && cell.length() == 0) {
+                    q = true;
+                    continue;
+                }
+                if (!fim && ch == delim) {
+                    row.add(cell.toString());
+                    cell.setLength(0);
+                    continue;
+                }
+                if (fim || ch == '\n' || ch == '\r') {
+                    if (ch == '\r' && !fim) {
+                        br.mark(1);
+                        int nx = br.read();
+                        if (nx != '\n' && nx != -1) br.reset();
+                    }
+                    row.add(cell.toString());
+                    cell.setLength(0);
+                    boolean vazia = row.size() == 1 && row.get(0).isEmpty();
+                    if (!vazia) {
+                        if (head == null) {
+                            head = row;
+                            if (!head.isEmpty() && head.get(0).startsWith("﻿")) head.set(0, head.get(0).substring(1));
+                        } else {
+                            Bloco b = linhaCsv(head, row);
+                            if (b != null) out.add(b);
+                        }
+                    }
+                    row = new ArrayList<>();
+                    if (fim || out.size() >= 200000) break;
+                    continue;
+                }
+                cell.append(ch);
+            }
+        } finally {
+            br.close();
+        }
+        return out;
+    }
+
+    private static Bloco linhaCsv(List<String> head, List<String> row) {
+        String titulo = null;
+        for (int i = 0; i < head.size() && i < row.size(); i++) {
+            String h = head.get(i).trim().toLowerCase(Locale.ROOT);
+            if ((h.equals("name") || h.equals("nome") || h.equals("title") || h.equals("subject")
+                    || h.equals("full name") || h.equals("display name")) && !row.get(i).trim().isEmpty()) {
+                titulo = row.get(i).trim();
+                break;
+            }
+        }
+        if (titulo == null) {
+            for (String v : row) {
+                if (!v.trim().isEmpty()) {
+                    titulo = v.trim();
+                    break;
+                }
+            }
+        }
+        if (titulo == null) return null;
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < head.size() && i < row.size(); i++) {
+            String h = head.get(i).trim();
+            String v = row.get(i).trim();
+            if (h.equals("Group Membership") || h.equals("Photo")) continue;
+            if (ehCelulaTipo(h) && i + 1 < head.size() && i + 1 < row.size()
+                    && head.get(i + 1).trim().equals(h.substring(0, h.length() - 7) + " - Value")) {
+                String base = h.substring(0, h.length() - 7);
+                String valor = row.get(i + 1).trim().replace(" ::: ", ", ");
+                i++;
+                if (valor.isEmpty()) continue;
+                String rot;
+                if (base.startsWith("Phone")) rot = v.isEmpty() ? "Telefone" : tipoLegivel(v);
+                else if (base.startsWith("E-mail")) rot = v.isEmpty() ? "E-mail" : "E-mail (" + tipoLegivel(v) + ")";
+                else rot = trad(base) + (v.isEmpty() ? "" : " (" + tipoLegivel(v) + ")");
+                sb.append(rot).append(": ").append(valor).append('\n');
+                continue;
+            }
+            if (v.isEmpty() || v.equals(titulo)) continue;
+            sb.append(trad(h)).append(": ").append(v.replace(" ::: ", ", ")).append('\n');
+        }
+        Bloco b = new Bloco();
+        b.titulo = titulo.length() > 120 ? titulo.substring(0, 120) + "…" : titulo;
+        b.corpo = sb.toString().trim();
+        if (b.corpo.length() > 2000) b.corpo = b.corpo.substring(0, 2000) + "\n…";
+        b.busca = null;
+        b.dig = b.corpo.replaceAll("[^0-9]+", " ");
+        return b;
     }
 }
