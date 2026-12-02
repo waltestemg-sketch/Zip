@@ -172,7 +172,13 @@ public class ViewerActivity extends Activity {
         icProx.setAlpha(a2);
         txProx.setAlpha(a2);
         try {
-            if (Tipos.imagem(f)) {
+            if (f.length() == 0) {
+                mostrarMsg("Este arquivo está vazio (0 B) dentro do próprio ZIP.\nNão há nada para mostrar.");
+            } else if (Tipos.ext(f.getName()).equals("mbox")) {
+                mostrarMbox(f);
+            } else if (Tipos.ext(f.getName()).equals("heic") || Tipos.ext(f.getName()).equals("heif")) {
+                mostrarHeic(f);
+            } else if (Tipos.imagem(f)) {
                 mostrarWeb(f, false);
             } else if (Tipos.html(f)) {
                 mostrarWeb(f, true);
@@ -193,6 +199,8 @@ public class ViewerActivity extends Activity {
     }
 
     private void limpar() {
+        mboxToken++;
+        voltarLista = null;
         if (video != null) {
             try {
                 video.stopPlayback();
@@ -219,6 +227,212 @@ public class ViewerActivity extends Activity {
             }
             pfd = null;
         }
+    }
+
+    private int mboxToken = 0;
+    private Runnable voltarLista;
+
+    @Override
+    public void onBackPressed() {
+        if (voltarLista != null) {
+            Runnable r = voltarLista;
+            voltarLista = null;
+            r.run();
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    private void mostrarHeic(File f) throws Exception {
+        Bitmap bm;
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            bm = android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(f),
+                    (dec, info, src) -> {
+                        int maior = Math.max(info.getSize().getWidth(), info.getSize().getHeight());
+                        if (maior > 2600) {
+                            float k = 2600f / maior;
+                            dec.setTargetSize(Math.round(info.getSize().getWidth() * k), Math.round(info.getSize().getHeight() * k));
+                        }
+                        dec.setAllocator(android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE);
+                    });
+        } else {
+            android.graphics.BitmapFactory.Options op = new android.graphics.BitmapFactory.Options();
+            op.inSampleSize = 2;
+            bm = android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), op);
+        }
+        if (bm == null) {
+            mostrarMsg("Este aparelho não consegue abrir esta foto HEIC.\nToque em \"Abrir com…\".");
+            return;
+        }
+        File dir = new File(getCacheDir(), "update");
+        dir.mkdirs();
+        File tmp = new File(dir, "heic_view.jpg");
+        java.io.FileOutputStream o = new java.io.FileOutputStream(tmp);
+        try {
+            bm.compress(Bitmap.CompressFormat.JPEG, 92, o);
+        } finally {
+            o.close();
+        }
+        mostrarWeb(tmp, false);
+    }
+
+    private void mostrarMbox(final File f) throws Exception {
+        limpar();
+        final int token = mboxToken;
+        final android.os.Handler hd = new android.os.Handler(android.os.Looper.getMainLooper());
+        final LinearLayout raiz = new LinearLayout(this);
+        raiz.setOrientation(LinearLayout.VERTICAL);
+        raiz.setBackgroundColor(Ui.BG);
+        final android.widget.EditText busca = new android.widget.EditText(this);
+        busca.setHint("Buscar assunto, remetente ou destinatário");
+        busca.setHintTextColor(Ui.SUB);
+        busca.setTextColor(Ui.TEXT);
+        busca.setTextSize(15);
+        busca.setSingleLine(true);
+        busca.setBackground(Ui.borda(this, Ui.CARD, 12, Ui.LINHA, 1));
+        busca.setPadding(Ui.dp(this, 14), Ui.dp(this, 10), Ui.dp(this, 14), Ui.dp(this, 10));
+        LinearLayout.LayoutParams lpb = new LinearLayout.LayoutParams(-1, -2);
+        lpb.setMargins(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 4));
+        raiz.addView(busca, lpb);
+        final TextView status = Ui.txt(this, "Lendo os e-mails…", 12, Ui.SUB);
+        status.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 4));
+        raiz.addView(status);
+        final ListView lv = new ListView(this);
+        lv.setDivider(new ColorDrawable(Ui.LINHA));
+        lv.setDividerHeight(1);
+        raiz.addView(lv, new LinearLayout.LayoutParams(-1, 0, 1f));
+        area.addView(raiz, new FrameLayout.LayoutParams(-1, -1));
+        final java.util.ArrayList<Mbox.Msg> todos = new java.util.ArrayList<>();
+        final java.util.ArrayList<Mbox.Msg> vis = new java.util.ArrayList<>();
+        final BaseAdapter ad = new BaseAdapter() {
+            public int getCount() {
+                return vis.size();
+            }
+
+            public Object getItem(int i) {
+                return vis.get(i);
+            }
+
+            public long getItemId(int i) {
+                return i;
+            }
+
+            public View getView(int i, View v, ViewGroup g) {
+                Mbox.Msg m = vis.get(i);
+                LinearLayout l = new LinearLayout(ViewerActivity.this);
+                l.setOrientation(LinearLayout.VERTICAL);
+                l.setPadding(Ui.dp(ViewerActivity.this, 16), Ui.dp(ViewerActivity.this, 10), Ui.dp(ViewerActivity.this, 16), Ui.dp(ViewerActivity.this, 10));
+                TextView a = Ui.negrito(ViewerActivity.this, m.assunto.isEmpty() ? "(sem assunto)" : m.assunto, 14, Ui.TEXT);
+                a.setMaxLines(2);
+                a.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                TextView b = Ui.txt(ViewerActivity.this, m.de + (m.data.isEmpty() ? "" : "  ·  " + m.data), 12, Ui.SUB);
+                b.setMaxLines(1);
+                b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                l.addView(a);
+                l.addView(b);
+                return l;
+            }
+        };
+        lv.setAdapter(ad);
+        final Runnable filtrar = new Runnable() {
+            @Override
+            public void run() {
+                String q = busca.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+                vis.clear();
+                for (Mbox.Msg m : todos) if (q.isEmpty() || m.busca.contains(q)) vis.add(m);
+                ad.notifyDataSetChanged();
+                status.setText(vis.size() + " de " + todos.size() + " e-mails");
+            }
+        };
+        busca.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            public void onTextChanged(CharSequence s, int a, int b, int c) {
+                filtrar.run();
+            }
+
+            public void afterTextChanged(android.text.Editable e) {
+            }
+        });
+        lv.setOnItemClickListener((p, v, pos, id) -> {
+            final Mbox.Msg m = vis.get(pos);
+            new Thread(() -> {
+                Mbox.Conteudo c;
+                try {
+                    c = Mbox.ler(f, m);
+                } catch (Throwable t) {
+                    c = new Mbox.Conteudo();
+                    c.corpo = "Não consegui ler este e-mail.";
+                }
+                final Mbox.Conteudo cc = c;
+                hd.post(() -> {
+                    if (token != mboxToken) return;
+                    abrirEmail(raiz, m, cc);
+                });
+            }).start();
+        });
+        final long total = Math.max(1, f.length());
+        new Thread(() -> {
+            try {
+                final java.util.List<Mbox.Msg> r = Mbox.indexar(f, (n, pos) -> {
+                    if (token != mboxToken) return false;
+                    final int pct = (int) (pos * 100 / total);
+                    hd.post(() -> {
+                        if (token == mboxToken) status.setText("Lendo os e-mails… " + n + " (" + pct + "%)");
+                    });
+                    return true;
+                });
+                hd.post(() -> {
+                    if (token != mboxToken) return;
+                    if (r.isEmpty()) {
+                        try {
+                            mostrarTexto(f);
+                        } catch (Throwable t) {
+                            mostrarMsg("Não encontrei e-mails neste arquivo.");
+                        }
+                        return;
+                    }
+                    todos.addAll(r);
+                    filtrar.run();
+                });
+            } catch (Throwable t) {
+                hd.post(() -> {
+                    if (token == mboxToken) mostrarMsg("Não consegui ler este arquivo: " + t.getMessage());
+                });
+            }
+        }).start();
+    }
+
+    private void abrirEmail(final View lista, Mbox.Msg m, Mbox.Conteudo c) {
+        area.removeAllViews();
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setBackgroundColor(Ui.BG);
+        TextView ass = Ui.negrito(this, m.assunto.isEmpty() ? "(sem assunto)" : m.assunto, 17, Ui.CIAN);
+        ass.setPadding(Ui.dp(this, 16), Ui.dp(this, 12), Ui.dp(this, 16), Ui.dp(this, 4));
+        col.addView(ass);
+        TextView cab = Ui.txt(this, c.cabecalho, 12, Ui.SUB);
+        cab.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 8));
+        col.addView(cab);
+        StringBuilder sb = new StringBuilder(c.corpo.isEmpty() ? "(sem texto)" : c.corpo);
+        if (!c.anexos.isEmpty()) {
+            sb.append("\n\n— Anexos (").append(c.anexos.size()).append(") —");
+            for (String a : c.anexos) sb.append("\n• ").append(a);
+        }
+        if (c.cortado) sb.append("\n\n… (e-mail muito grande, mostrando só o começo)");
+        TextView t = Ui.txt(this, sb.toString(), 14, Ui.TEXT);
+        t.setTextIsSelectable(true);
+        t.setLineSpacing(0, 1.15f);
+        t.setPadding(Ui.dp(this, 16), Ui.dp(this, 8), Ui.dp(this, 16), Ui.dp(this, 24));
+        ScrollView sv = new ScrollView(this);
+        sv.addView(t, new ViewGroup.LayoutParams(-1, -2));
+        col.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
+        area.addView(col, new FrameLayout.LayoutParams(-1, -1));
+        voltarLista = () -> {
+            area.removeAllViews();
+            area.addView(lista, new FrameLayout.LayoutParams(-1, -1));
+        };
     }
 
     private void mostrarMsg(String s) {

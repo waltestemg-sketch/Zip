@@ -15,7 +15,7 @@ final class Tipos {
             "mp3", "m4a", "aac", "wav", "ogg", "oga", "opus", "flac", "amr"));
     private static final Set<String> TEXTO = new HashSet<>(Arrays.asList(
             "txt", "xml", "json", "csv", "log", "md", "srt", "vtt", "ini", "yml", "yaml",
-            "css", "js", "java", "kt", "py", "sql", "vcf", "ics", "tsv", "cfg", "conf", "properties"));
+            "css", "js", "java", "kt", "py", "sql", "vcf", "ics", "mbox", "eml", "aae", "plist", "tsv", "cfg", "conf", "properties"));
 
     private Tipos() {
     }
