@@ -94,6 +94,7 @@ final class Formatador {
         return i < 0 ? "" : chave.substring(i + 1);
     }
 
+    private static String limpa(String v) {
         return v.replace("\\n", "\n").replace("\\N", "\n").replace("\\,", ",")
                 .replace("\\;", ";").replace("\\\\", "\\").trim();
     }
