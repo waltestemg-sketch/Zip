@@ -1,0 +1,18 @@
+ABRIDOR DE ZIP - v1.0
+
+O que faz: abre ZIPs (Takeout etc.) e guarda tudo SO dentro do app (pasta privada).
+Nada vai para galeria, Downloads ou outros apps.
+Abre: fotos, videos, audio, PDF, HTML, XML, TXT, JSON, CSV e outros textos.
+Outros tipos: botao "Abrir com..." (nao copia nada para a galeria).
+
+COMO GERAR O APK (GitHub)
+G1 - Suba este ZIP no repositorio (painel Vertex > Publicar no GitHub).
+G2 - O GitHub gera o APK sozinho (aba Actions, "Build APK", ~4 min).
+G3 - Baixe em Releases > "Abridor de ZIP (APK mais recente)" > AbridorZip.apk.
+G4 - Para atualizar no futuro: suba o ZIP novo; instala por cima (mesma assinatura).
+     Aumente versionCode em app/build.gradle a cada versao.
+
+Se o painel nao subir a pasta .github: crie no site do GitHub o arquivo
+.github/workflows/build.yml e cole o conteudo do build.yml deste ZIP.
+
+Assinatura: abridorzip.jks (chave so deste app pessoal).
