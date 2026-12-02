@@ -18,6 +18,8 @@ final class Formatador {
         String titulo = "";
         String corpo = "";
         long ordem = Long.MAX_VALUE;
+        String dia;
+        int cor;
         String busca = "";
     }
 
@@ -26,10 +28,11 @@ final class Formatador {
 
     static boolean suporta(File f) {
         String e = Tipos.ext(f.getName());
-        return e.equals("ics") || e.equals("vcf") || e.equals("json");
+        return e.equals("ics") || e.equals("vcf") || e.equals("json") || ehZap(f);
     }
 
     static List<Bloco> ler(File f) throws Exception {
+        if (ehZap(f)) return lerZap(f);
         byte[] b = lerTudo(f, 30L * 1024 * 1024);
         String s = new String(b, "UTF-8").replace("\r\n", "\n").replace('\r', '\n');
         // junta linhas dobradas (começam com espaço ou tab)
@@ -205,5 +208,96 @@ final class Formatador {
         b.corpo = sb.toString().trim();
         b.busca = (b.titulo + " " + b.corpo + digitos).toLowerCase(Locale.ROOT);
         return b;
+    }
+
+    // ---------- conversas do WhatsApp (.txt) ----------
+    private static final java.util.regex.Pattern ZAP_A = java.util.regex.Pattern.compile(
+            "^\\u200e?(\\d{1,2}/\\d{1,2}/\\d{2,4}),? (\\d{1,2}:\\d{2}(?::\\d{2})?(?: ?[AaPp]\\.? ?[Mm]\\.?)?) - (.*)$");
+    private static final java.util.regex.Pattern ZAP_B = java.util.regex.Pattern.compile(
+            "^\\u200e?\\[(\\d{1,2}/\\d{1,2}/\\d{2,4}),? (\\d{1,2}:\\d{2}(?::\\d{2})?(?: ?[AaPp][Mm])?)\\] (.*)$");
+
+    private static java.util.regex.Matcher casaZap(String ln) {
+        java.util.regex.Matcher m = ZAP_A.matcher(ln);
+        if (m.matches()) return m;
+        m = ZAP_B.matcher(ln);
+        return m.matches() ? m : null;
+    }
+
+    static boolean ehZap(File f) {
+        if (!Tipos.ext(f.getName()).equals("txt")) return false;
+        try {
+            FileInputStream in = new FileInputStream(f);
+            try {
+                byte[] b = new byte[8192];
+                int n = in.read(b);
+                if (n <= 0) return false;
+                String[] ls = new String(b, 0, n, "UTF-8").split("\n");
+                int ok = 0;
+                for (int i = 0; i < ls.length && i < 40; i++) {
+                    if (casaZap(ls[i].replace("\r", "")) != null) ok++;
+                }
+                return ok >= 2;
+            } finally {
+                in.close();
+            }
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    static List<Bloco> lerZap(File f) throws Exception {
+        List<Bloco> out = new ArrayList<>();
+        java.io.BufferedReader br = new java.io.BufferedReader(
+                new java.io.InputStreamReader(new FileInputStream(f), "UTF-8"), 1 << 16);
+        java.util.Map<String, Integer> cores = new java.util.HashMap<>();
+        int[] paleta = {Ui.CIAN, Ui.VERDE, 0xFFFFB84D, 0xFFFF7AA8, 0xFFB69CFF};
+        Bloco cur = null;
+        StringBuilder corpo = null;
+        try {
+            String ln;
+            while ((ln = br.readLine()) != null) {
+                ln = ln.replace("\u200e", "").replace("\u200f", "");
+                java.util.regex.Matcher m = casaZap(ln);
+                if (m != null) {
+                    if (cur != null) {
+                        cur.corpo = corpo.toString().trim();
+                        cur.busca = null;
+                    }
+                    if (out.size() >= 300000) {
+                        cur = null;
+                        break;
+                    }
+                    String dia = m.group(1), hora = m.group(2), resto = m.group(3);
+                    cur = new Bloco();
+                    cur.dia = dia;
+                    int i = resto.indexOf(": ");
+                    if (i > 0 && i < 60) {
+                        String quem = resto.substring(0, i);
+                        corpo = new StringBuilder(resto.substring(i + 2));
+                        Integer c = cores.get(quem);
+                        if (c == null) {
+                            c = paleta[cores.size() % paleta.length];
+                            cores.put(quem, c);
+                        }
+                        cur.titulo = quem + "  " + hora;
+                        cur.cor = c;
+                    } else {
+                        cur.titulo = hora;
+                        corpo = new StringBuilder(resto);
+                        cur.cor = Ui.SUB;
+                    }
+                    out.add(cur);
+                } else if (cur != null) {
+                    corpo.append('\n').append(ln);
+                }
+            }
+            if (cur != null) {
+                cur.corpo = corpo.toString().trim();
+                cur.busca = null;
+            }
+        } finally {
+            br.close();
+        }
+        return out;
     }
 }

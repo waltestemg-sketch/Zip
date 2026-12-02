@@ -542,6 +542,8 @@ public class ViewerActivity extends Activity {
         final String ext = Tipos.ext(f.getName());
         final boolean ics = ext.equals("ics");
         final boolean json = ext.equals("json");
+        final boolean zap = ext.equals("txt");
+        final int[] limite = {zap ? 3000 : 800};
         limpar();
         final int token = mboxToken;
         final android.os.Handler hd = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -549,7 +551,7 @@ public class ViewerActivity extends Activity {
         col.setOrientation(LinearLayout.VERTICAL);
         col.setBackgroundColor(Ui.BG);
         final android.widget.EditText busca = new android.widget.EditText(this);
-        busca.setHint(ics ? "Buscar evento, data ou local" : (json ? "Buscar no arquivo" : "Buscar nome ou número de telefone"));
+        busca.setHint(ics ? "Buscar evento, data ou local" : (json ? "Buscar no arquivo" : zap ? "Buscar nas mensagens" : "Buscar nome ou número de telefone"));
         busca.setHintTextColor(Ui.SUB);
         busca.setTextColor(Ui.TEXT);
         busca.setTextSize(15);
@@ -570,13 +572,19 @@ public class ViewerActivity extends Activity {
         sv.addView(t, new ViewGroup.LayoutParams(-1, -2));
         col.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
         area.addView(col, new FrameLayout.LayoutParams(-1, -1));
+        final TextView mais = Ui.negrito(this, "Mostrar mais", 14, Ui.CIAN);
+        mais.setGravity(Gravity.CENTER);
+        mais.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 12));
+        mais.setVisibility(View.GONE);
+        col.addView(mais, new LinearLayout.LayoutParams(-1, -2));
         final Runnable render = new Runnable() {
             @Override
             public void run() {
                 String q = busca.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
                 String qd = q.replaceAll("\\D", "");
                 android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
-                int n = 0, lim = 800;
+                int n = 0, lim = limite[0];
+                String diaAnt = null;
                 for (Formatador.Bloco b : todos) {
                     boolean ok;
                     if (b.busca == null) {
@@ -588,23 +596,37 @@ public class ViewerActivity extends Activity {
                     if (!ok) continue;
                     n++;
                     if (n > lim) continue;
+                    if (b.dia != null && !b.dia.equals(diaAnt)) {
+                        diaAnt = b.dia;
+                        int d0 = sb.length();
+                        sb.append("──  ").append(b.dia).append("  ──\n");
+                        sb.setSpan(new android.text.style.ForegroundColorSpan(Ui.SUB), d0, sb.length() - 1, 0);
+                        sb.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), d0, sb.length() - 1, 0);
+                        sb.setSpan(new android.text.style.AlignmentSpan.Standard(android.text.Layout.Alignment.ALIGN_CENTER), d0, sb.length(), 0);
+                    }
                     int a = sb.length();
                     sb.append(b.titulo).append('\n');
                     sb.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), a, sb.length() - 1, 0);
-                    sb.setSpan(new android.text.style.ForegroundColorSpan(Ui.CIAN), a, sb.length() - 1, 0);
+                    sb.setSpan(new android.text.style.ForegroundColorSpan(b.cor != 0 ? b.cor : Ui.CIAN), a, sb.length() - 1, 0);
                     if (!b.corpo.isEmpty()) sb.append(b.corpo).append('\n');
-                    sb.append('\n');
+                    sb.append(zap ? "\n" : "\n");
                 }
                 t.setText(sb);
-                cont.setText(n + " de " + todos.size() + (ics ? " eventos" : (json ? " itens" : " contatos"))
-                        + (n > lim ? " (mostrando " + lim + ", use a busca)" : ""));
+                cont.setText(n + " de " + todos.size() + (ics ? " eventos" : (json ? " itens" : (zap ? " mensagens" : " contatos")))
+                        + (n > lim ? " (mostrando " + lim + ")" : ""));
+                mais.setVisibility(n > lim ? View.VISIBLE : View.GONE);
             }
         };
+        mais.setOnClickListener(vv -> {
+            limite[0] += zap ? 3000 : 800;
+            render.run();
+        });
         busca.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) {
             }
 
             public void onTextChanged(CharSequence s, int a, int b, int c) {
+                limite[0] = zap ? 3000 : 800;
                 render.run();
             }
 
