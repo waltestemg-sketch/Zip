@@ -1,12 +1,10 @@
 package br.com.vertex.abridorzip;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
@@ -51,6 +49,9 @@ import java.util.zip.ZipInputStream;
 public class MainActivity extends Activity {
     private static final int REQ_ZIP = 11;
     private static final int MAX_BUSCA = 500;
+    private static final String[] ORDENS = {
+            "Nome (A → Z)", "Nome (Z → A)", "Mais recentes", "Mais antigos",
+            "Maior tamanho", "Por categoria (fotos, vídeos, PDFs…)"};
 
     private File root;
     private File atual;
@@ -60,7 +61,7 @@ public class MainActivity extends Activity {
     private TextView tvCaminho, tvInfo, tvProgresso, tvVazio;
     private EditText busca;
     private Button btnVoltar, btnOrdem;
-    private boolean ordemData = false;
+    private int ordem = 0;
     private boolean modoBusca = false;
     private volatile boolean ocupado = false;
     private volatile int versao = 0;
@@ -122,16 +123,31 @@ public class MainActivity extends Activity {
         titulo.setTypeface(null, Typeface.BOLD);
         raiz.addView(titulo);
 
+        // botão principal, grande e bem visível
+        Button bAbrir = Ui.btn(this, "📂   Escolher ZIP no celular", Ui.ACCENT);
+        bAbrir.setTextSize(16);
+        bAbrir.setTypeface(null, Typeface.BOLD);
+        bAbrir.setPadding(Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 16));
+        LinearLayout.LayoutParams lpA = new LinearLayout.LayoutParams(-1, -2);
+        lpA.topMargin = Ui.dp(this, 10);
+        raiz.addView(bAbrir, lpA);
+
+        TextView dica = Ui.txt(this, "Tudo fica só dentro do app. Nada vai para a galeria.", 12, Ui.SUB);
+        dica.setGravity(Gravity.CENTER);
+        dica.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 6));
+        raiz.addView(dica, new LinearLayout.LayoutParams(-1, -2));
+
         LinearLayout linha = new LinearLayout(this);
         linha.setOrientation(LinearLayout.HORIZONTAL);
-        linha.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
-        Button bAbrir = Ui.btn(this, "Abrir ZIP", Ui.ACCENT);
-        btnOrdem = Ui.btn(this, "Ordem: Nome", Ui.CARD);
-        Button bApagar = Ui.btn(this, "Apagar tudo", Ui.CARD);
-        linha.addView(bAbrir, margemDir());
-        linha.addView(btnOrdem, margemDir());
-        linha.addView(bApagar, margemDir());
+        linha.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 8));
+        btnOrdem = Ui.btn(this, "", Ui.CARD);
+        Button bApagar = Ui.btn(this, "🗑  Apagar tudo", Ui.CARD);
+        LinearLayout.LayoutParams l1 = new LinearLayout.LayoutParams(0, -2, 1f);
+        l1.rightMargin = Ui.dp(this, 8);
+        linha.addView(btnOrdem, l1);
+        linha.addView(bApagar, new LinearLayout.LayoutParams(-2, -2));
         raiz.addView(linha);
+        textoOrdem();
 
         busca = new EditText(this);
         busca.setHint("Buscar por nome em todos os arquivos");
@@ -180,7 +196,7 @@ public class MainActivity extends Activity {
         adapter = new Adapter();
         lista.setAdapter(adapter);
         frame.addView(lista, new FrameLayout.LayoutParams(-1, -1));
-        tvVazio = Ui.txt(this, "Nada aqui ainda.\nToque em \"Abrir ZIP\" e escolha o arquivo do Takeout.", 14, Ui.SUB);
+        tvVazio = Ui.txt(this, "Nada aqui ainda.\nToque em \"Escolher ZIP no celular\" lá em cima.", 14, Ui.SUB);
         tvVazio.setGravity(Gravity.CENTER);
         frame.addView(tvVazio, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         lista.setEmptyView(tvVazio);
@@ -208,9 +224,14 @@ public class MainActivity extends Activity {
         btnOrdem.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                ordemData = !ordemData;
-                btnOrdem.setText(ordemData ? "Ordem: Data" : "Ordem: Nome");
-                atualizarLista();
+                Ui.escolha(MainActivity.this, "Ordenar por", ORDENS, ordem, new Ui.Escolha() {
+                    @Override
+                    public void aoEscolher(int i) {
+                        ordem = i;
+                        textoOrdem();
+                        atualizarLista();
+                    }
+                });
             }
         });
         bApagar.setOnClickListener(new View.OnClickListener() {
@@ -239,34 +260,28 @@ public class MainActivity extends Activity {
                 }
             }
         });
-        lista.setOnItemLongClickListener(new android.widget.AdapterView.OnItemLongClickListener() {
-            @Override
-            public boolean onItemLongClick(android.widget.AdapterView<?> p, View v, int pos, long id) {
-                if (pos < 0 || pos >= itens.size()) return true;
-                confirmarApagar(itens.get(pos));
-                return true;
-            }
-        });
     }
 
-    private LinearLayout.LayoutParams margemDir() {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-        lp.rightMargin = Ui.dp(this, 8);
-        return lp;
+    private void textoOrdem() {
+        String o = ORDENS[ordem];
+        int p = o.indexOf(" (fotos");
+        if (p > 0) o = o.substring(0, p);
+        btnOrdem.setText("⇅  Ordenar: " + o + "  ▾");
     }
 
     // ---------------------------------------------------------------- lista
 
     private String rel(File f) {
         String r = f.getAbsolutePath().substring(root.getAbsolutePath().length());
-        return r.isEmpty() ? "Início" : "Início" + r;
+        return "Início" + r;
     }
 
     private void atualizarLista() {
+        if (!atual.exists()) atual = root;
         final String q = busca.getText().toString().trim().toLowerCase(Locale.ROOT);
         final int v = ++versao;
         final File pasta = atual;
-        final boolean porData = ordemData;
+        final int modo = ordem;
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -279,7 +294,7 @@ public class MainActivity extends Activity {
                     if (fs != null) res.addAll(Arrays.asList(fs));
                 }
                 if (v != versao) return;
-                ordenar(res, porData);
+                ordenar(res, modo);
                 h.post(new Runnable() {
                     @Override
                     public void run() {
@@ -312,15 +327,31 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void ordenar(List<File> res, final boolean porData) {
+    private void ordenar(List<File> res, final int modo) {
         Collections.sort(res, new Comparator<File>() {
             @Override
             public int compare(File a, File b) {
                 if (a.isDirectory() != b.isDirectory()) return a.isDirectory() ? -1 : 1;
-                if (porData) {
-                    int c = Long.compare(b.lastModified(), a.lastModified());
-                    if (c != 0) return c;
+                int c = 0;
+                switch (modo) {
+                    case 1:
+                        return b.getName().compareToIgnoreCase(a.getName());
+                    case 2:
+                        c = Long.compare(b.lastModified(), a.lastModified());
+                        break;
+                    case 3:
+                        c = Long.compare(a.lastModified(), b.lastModified());
+                        break;
+                    case 4:
+                        c = a.isDirectory() ? 0 : Long.compare(b.length(), a.length());
+                        break;
+                    case 5:
+                        c = Integer.compare(Tipos.categoria(a), Tipos.categoria(b));
+                        break;
+                    default:
+                        break;
                 }
+                if (c != 0) return c;
                 return a.getName().compareToIgnoreCase(b.getName());
             }
         });
@@ -408,13 +439,29 @@ public class MainActivity extends Activity {
                     l.img.setVisibility(View.GONE);
                 }
             }
+            l.bEdit.setTag(pos);
+            l.bDel.setTag(pos);
+            l.bEdit.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    int p = (Integer) v.getTag();
+                    if (p >= 0 && p < itens.size()) renomear(itens.get(p));
+                }
+            });
+            l.bDel.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    int p = (Integer) v.getTag();
+                    if (p >= 0 && p < itens.size()) confirmarApagar(itens.get(p));
+                }
+            });
             return conv;
         }
     }
 
     private static class Linha {
         final LinearLayout raiz;
-        final TextView emoji, nome, sub;
+        final TextView emoji, nome, sub, bEdit, bDel;
         final ImageView img;
 
         Linha(Context c) {
@@ -438,7 +485,7 @@ public class MainActivity extends Activity {
             raiz.addView(ico, new LinearLayout.LayoutParams(s, s));
             LinearLayout col = new LinearLayout(c);
             col.setOrientation(LinearLayout.VERTICAL);
-            col.setPadding(Ui.dp(c, 12), 0, 0, 0);
+            col.setPadding(Ui.dp(c, 12), 0, Ui.dp(c, 6), 0);
             nome = Ui.txt(c, "", 15, Ui.TEXT);
             nome.setSingleLine(true);
             nome.setEllipsize(TextUtils.TruncateAt.MIDDLE);
@@ -448,35 +495,72 @@ public class MainActivity extends Activity {
             col.addView(nome);
             col.addView(sub);
             raiz.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
+            bEdit = miniBotao(c, "✎", Ui.CARD2);
+            bDel = miniBotao(c, "🗑", 0xFF4A2328);
+            int m = Ui.dp(c, 36);
+            LinearLayout.LayoutParams lpE = new LinearLayout.LayoutParams(m, m);
+            lpE.rightMargin = Ui.dp(c, 6);
+            raiz.addView(bEdit, lpE);
+            raiz.addView(bDel, new LinearLayout.LayoutParams(m, m));
+        }
+
+        private static TextView miniBotao(Context c, String simbolo, int cor) {
+            TextView t = new TextView(c);
+            t.setText(simbolo);
+            t.setTextSize(16);
+            t.setTextColor(Ui.TEXT);
+            t.setGravity(Gravity.CENTER);
+            t.setBackground(Ui.fundo(c, cor, 10));
+            return t;
         }
     }
 
-    // ---------------------------------------------------------------- apagar
+    // ---------------------------------------------------------------- renomear / apagar
+
+    private void renomear(final File f) {
+        Ui.entrada(this, "Renomear", f.getName(), "Salvar", new Ui.Texto() {
+            @Override
+            public void aoSalvar(String s) {
+                String novo = s.trim();
+                if (novo.isEmpty() || novo.contains("/") || novo.contains("\\")) {
+                    Toast.makeText(MainActivity.this, "Nome inválido.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                if (novo.equals(f.getName())) return;
+                File dest = new File(f.getParentFile(), novo);
+                if (dest.exists()) {
+                    Toast.makeText(MainActivity.this, "Já existe um item com esse nome.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                if (!f.renameTo(dest)) {
+                    Toast.makeText(MainActivity.this, "Não consegui renomear.", Toast.LENGTH_SHORT).show();
+                }
+                atualizarLista();
+            }
+        });
+    }
 
     private void confirmarApagar(final File f) {
-        new AlertDialog.Builder(this)
-                .setTitle("Apagar?")
-                .setMessage(f.getName())
-                .setPositiveButton("Apagar", new android.content.DialogInterface.OnClickListener() {
+        String tipo = f.isDirectory() ? "a pasta e tudo que está dentro dela" : "o arquivo";
+        Ui.confirmar(this, "Apagar?", "Vai apagar " + tipo + ":\n" + f.getName()
+                + "\n\nSó some de dentro do app.", "Apagar", Ui.PERIGO, new Runnable() {
+            @Override
+            public void run() {
+                new Thread(new Runnable() {
                     @Override
-                    public void onClick(android.content.DialogInterface d, int w) {
-                        new Thread(new Runnable() {
+                    public void run() {
+                        apagarRec(f);
+                        h.post(new Runnable() {
                             @Override
                             public void run() {
-                                apagarRec(f);
-                                h.post(new Runnable() {
-                                    @Override
-                                    public void run() {
-                                        atualizarLista();
-                                        calcularUso();
-                                    }
-                                });
+                                atualizarLista();
+                                calcularUso();
                             }
-                        }).start();
+                        });
                     }
-                })
-                .setNegativeButton("Cancelar", null)
-                .show();
+                }).start();
+            }
+        });
     }
 
     private void confirmarApagarTudo() {
@@ -484,12 +568,12 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "Espere a extração terminar.", Toast.LENGTH_SHORT).show();
             return;
         }
-        new AlertDialog.Builder(this)
-                .setTitle("Apagar tudo?")
-                .setMessage("Remove todos os arquivos extraídos de dentro do app. Os ZIPs originais não são mexidos.")
-                .setPositiveButton("Apagar tudo", new android.content.DialogInterface.OnClickListener() {
+        Ui.confirmar(this, "Apagar tudo?",
+                "Remove todos os arquivos extraídos de dentro do app e libera o espaço. "
+                        + "Os ZIPs originais não são mexidos.",
+                "Apagar tudo", Ui.PERIGO, new Runnable() {
                     @Override
-                    public void onClick(android.content.DialogInterface d, int w) {
+                    public void run() {
                         new Thread(new Runnable() {
                             @Override
                             public void run() {
@@ -507,9 +591,7 @@ public class MainActivity extends Activity {
                             }
                         }).start();
                     }
-                })
-                .setNegativeButton("Cancelar", null)
-                .show();
+                });
     }
 
     private static void apagarRec(File f) {
@@ -533,10 +615,11 @@ public class MainActivity extends Activity {
             @Override
             public void run() {
                 final long t = tamanho(root);
+                final long livre = getFilesDir().getUsableSpace();
                 h.post(new Runnable() {
                     @Override
                     public void run() {
-                        tvInfo.setText("Usando " + Ui.tam(t) + " dentro do app");
+                        tvInfo.setText("Usando " + Ui.tam(t) + "  ·  Livre " + Ui.tam(livre));
                     }
                 });
             }
@@ -589,6 +672,21 @@ public class MainActivity extends Activity {
         return n;
     }
 
+    private long tamanhoDe(Uri u) {
+        Cursor c = null;
+        try {
+            c = getContentResolver().query(u, null, null, null, null);
+            if (c != null && c.moveToFirst()) {
+                int ix = c.getColumnIndex(OpenableColumns.SIZE);
+                if (ix >= 0 && !c.isNull(ix)) return c.getLong(ix);
+            }
+        } catch (Throwable ignorado) {
+        } finally {
+            if (c != null) c.close();
+        }
+        return -1;
+    }
+
     private File destinoUnico(String nome) {
         File d = new File(root, nome);
         int n = 2;
@@ -614,22 +712,41 @@ public class MainActivity extends Activity {
         new Thread(new Runnable() {
             @Override
             public void run() {
+                long total = 0;
+                boolean conhecido = true;
                 for (Uri u : uris) {
-                    String nome = nomeDe(u);
-                    File dest = destinoUnico(nome);
-                    int a0 = contArq;
-                    long b0 = contBytes;
-                    try {
-                        extrairStream(u, dest, nome);
-                    } catch (Throwable t1) {
-                        apagarRec(dest);
-                        contArq = a0;
-                        contBytes = b0;
+                    long s = tamanhoDe(u);
+                    if (s < 0) conhecido = false;
+                    else total += s;
+                }
+                long livre = getFilesDir().getUsableSpace();
+                if (conhecido && total > livre) {
+                    erroExtracao = "Espaço insuficiente no celular.\n\nZIP: " + Ui.tam(total)
+                            + "\nLivre: " + Ui.tam(livre)
+                            + "\n\nOs arquivos extraídos ocupam quase o mesmo tamanho do ZIP. "
+                            + "Libere espaço e tente de novo.";
+                } else {
+                    if (conhecido) {
+                        publicar("ZIP de " + Ui.tam(total) + "  ·  vai ocupar cerca de " + Ui.tam(total)
+                                + " no app  ·  livre: " + Ui.tam(livre));
+                    }
+                    for (Uri u : uris) {
+                        String nome = nomeDe(u);
+                        File dest = destinoUnico(nome);
+                        int a0 = contArq;
+                        long b0 = contBytes;
                         try {
-                            extrairViaArquivo(u, dest, nome);
-                        } catch (Throwable t2) {
+                            extrairStream(u, dest, nome);
+                        } catch (Throwable t1) {
                             apagarRec(dest);
-                            erroExtracao = nome + ": " + t2.getMessage();
+                            contArq = a0;
+                            contBytes = b0;
+                            try {
+                                extrairViaArquivo(u, dest, nome);
+                            } catch (Throwable t2) {
+                                apagarRec(dest);
+                                erroExtracao = nome + ": " + t2.getMessage();
+                            }
                         }
                     }
                 }
@@ -643,11 +760,7 @@ public class MainActivity extends Activity {
                         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                         tvProgresso.setVisibility(View.GONE);
                         if (erro != null) {
-                            new AlertDialog.Builder(MainActivity.this)
-                                    .setTitle("Erro ao extrair")
-                                    .setMessage(erro)
-                                    .setPositiveButton("OK", null)
-                                    .show();
+                            Ui.mensagem(MainActivity.this, "Não deu pra extrair", erro);
                         } else {
                             Toast.makeText(MainActivity.this,
                                     "Pronto: " + arq + " arquivos (" + Ui.tam(bytes) + ")",

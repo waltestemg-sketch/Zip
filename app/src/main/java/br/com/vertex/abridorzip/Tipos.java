@@ -50,6 +50,17 @@ final class Tipos {
         return TEXTO.contains(ext(f.getName()));
     }
 
+    static int categoria(File f) {
+        if (f.isDirectory()) return 0;
+        if (imagem(f)) return 1;
+        if (video(f)) return 2;
+        if (audio(f)) return 3;
+        if (pdf(f)) return 4;
+        if (html(f)) return 5;
+        if (texto(f)) return 6;
+        return 7;
+    }
+
     static String emoji(File f) {
         if (f.isDirectory()) return "📁";
         if (imagem(f)) return "🖼";
