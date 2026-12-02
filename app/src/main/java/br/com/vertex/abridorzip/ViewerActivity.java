@@ -180,6 +180,8 @@ public class ViewerActivity extends Activity {
                 mostrarVideo(f);
             } else if (Tipos.pdf(f)) {
                 mostrarPdf(f);
+            } else if (Formatador.suporta(f)) {
+                mostrarFormatado(f);
             } else if (Tipos.texto(f)) {
                 mostrarTexto(f);
             } else {
@@ -319,6 +321,73 @@ public class ViewerActivity extends Activity {
             }
         });
         area.addView(lv, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    private void mostrarFormatado(final File f) throws Exception {
+        final java.util.List<Formatador.Bloco> todos = Formatador.ler(f);
+        final boolean ics = Tipos.ext(f.getName()).equals("ics");
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setBackgroundColor(Ui.BG);
+        final android.widget.EditText busca = new android.widget.EditText(this);
+        busca.setHint(ics ? "Buscar evento, data ou local" : "Buscar nome ou número de telefone");
+        busca.setHintTextColor(Ui.SUB);
+        busca.setTextColor(Ui.TEXT);
+        busca.setTextSize(15);
+        busca.setSingleLine(true);
+        busca.setBackground(Ui.borda(this, Ui.CARD, 12, Ui.LINHA, 1));
+        busca.setPadding(Ui.dp(this, 14), Ui.dp(this, 10), Ui.dp(this, 14), Ui.dp(this, 10));
+        LinearLayout.LayoutParams lpb = new LinearLayout.LayoutParams(-1, -2);
+        lpb.setMargins(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 4));
+        col.addView(busca, lpb);
+        final TextView cont = Ui.txt(this, "", 12, Ui.SUB);
+        cont.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 4));
+        col.addView(cont);
+        final TextView t = Ui.txt(this, "", 14, Ui.TEXT);
+        t.setTextIsSelectable(true);
+        t.setLineSpacing(0, 1.15f);
+        t.setPadding(Ui.dp(this, 16), Ui.dp(this, 8), Ui.dp(this, 16), Ui.dp(this, 24));
+        ScrollView sv = new ScrollView(this);
+        sv.addView(t, new ViewGroup.LayoutParams(-1, -2));
+        col.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
+        area.addView(col, new FrameLayout.LayoutParams(-1, -1));
+        final Runnable render = new Runnable() {
+            @Override
+            public void run() {
+                String q = busca.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+                String qd = q.replaceAll("\\D", "");
+                android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
+                int n = 0, lim = 800;
+                for (Formatador.Bloco b : todos) {
+                    boolean ok = q.isEmpty() || b.busca.contains(q)
+                            || (qd.length() >= 3 && b.busca.replaceAll("\\D", "").contains(qd));
+                    if (!ok) continue;
+                    n++;
+                    if (n > lim) continue;
+                    int a = sb.length();
+                    sb.append(b.titulo).append('\n');
+                    sb.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), a, sb.length() - 1, 0);
+                    sb.setSpan(new android.text.style.ForegroundColorSpan(Ui.CIAN), a, sb.length() - 1, 0);
+                    if (!b.corpo.isEmpty()) sb.append(b.corpo).append('\n');
+                    sb.append('\n');
+                }
+                t.setText(sb);
+                cont.setText(n + " de " + todos.size() + (ics ? " eventos" : " contatos")
+                        + (n > lim ? " (mostrando " + lim + ", use a busca)" : ""));
+            }
+        };
+        busca.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            public void onTextChanged(CharSequence s, int a, int b, int c) {
+                render.run();
+            }
+
+            public void afterTextChanged(android.text.Editable e) {
+            }
+        });
+        render.run();
     }
 
     private void mostrarTexto(File f) throws Exception {
