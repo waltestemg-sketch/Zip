@@ -31,7 +31,7 @@ final class Atualizador {
     private Atualizador() {
     }
 
-    static void verificar(final Activity a, final Handler h) {
+    static void verificar(final Activity a, final Handler h, final boolean manual) {
         new Thread(new Runnable() {
             @Override
             @SuppressWarnings("deprecation")
@@ -45,7 +45,10 @@ final class Atualizador {
                     c.setReadTimeout(15000);
                     c.setRequestProperty("User-Agent", "AbridorZip");
                     c.setRequestProperty("Accept", "application/vnd.github+json");
-                    if (c.getResponseCode() != 200) return;
+                    if (c.getResponseCode() != 200) {
+                        if (manual) aviso(a, h, "Não consegui conferir agora (sem internet ou repositório privado).");
+                        return;
+                    }
                     JSONObject o = new JSONObject(lerTudo(c.getInputStream()));
 
                     int nova = 0;
@@ -53,6 +56,7 @@ final class Atualizador {
                     if (m.find()) nova = Integer.parseInt(m.group(1));
                     if (nova <= atual) {
                         apagar(dir);
+                        if (manual) aviso(a, h, "Você já está na versão mais recente.");
                         return;
                     }
 
@@ -81,10 +85,19 @@ final class Atualizador {
                         }
                     });
                 } catch (Throwable ignorado) {
-                    // sem internet ou repositório privado: segue sem atualizar
+                    if (manual) aviso(a, h, "Não consegui conferir agora (sem internet ou repositório privado).");
                 }
             }
         }).start();
+    }
+
+    private static void aviso(final Activity a, Handler h, final String msg) {
+        h.post(new Runnable() {
+            @Override
+            public void run() {
+                Toast.makeText(a, msg, Toast.LENGTH_LONG).show();
+            }
+        });
     }
 
     private static void instalar(Activity a, File apk) {

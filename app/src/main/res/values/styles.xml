@@ -1,0 +1,18 @@
+<resources>
+    <style name="AbridorTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#16D7F2</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">#061326</item>
+        <item name="android:navigationBarColor">#061326</item>
+        <item name="android:windowBackground">#061326</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:alertDialogTheme">@style/AbridorAlert</item>
+    </style>
+    <style name="AbridorAlert" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#16D7F2</item>
+        <item name="android:windowBackground">#102947</item>
+        <item name="android:textColorPrimary">#F4F8FF</item>
+        <item name="android:textColorSecondary">#A8BED8</item>
+    </style>
+</resources>

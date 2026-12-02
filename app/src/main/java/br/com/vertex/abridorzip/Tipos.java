@@ -61,6 +61,31 @@ final class Tipos {
         return 7;
     }
 
+    /** Cor do quadradinho do tipo de arquivo. */
+    static int cor(File f) {
+        if (f.isDirectory()) return 0xFF15365B;
+        if (imagem(f)) return 0xFF1E9BFF;
+        if (video(f)) return 0xFF6C4DF6;
+        if (audio(f)) return 0xFFD6409F;
+        if (pdf(f)) return 0xFFE5484D;
+        if (html(f)) return 0xFFF5792A;
+        String e = ext(f.getName());
+        if (e.equals("xml")) return 0xFFF5792A;
+        if (e.equals("csv") || e.equals("tsv")) return 0xFF2EB84E;
+        if (texto(f)) return 0xFF2F7DF6;
+        return 0xFF4E6280;
+    }
+
+    /** Texto curto dentro do quadradinho. */
+    static String rotulo(File f) {
+        if (imagem(f)) return "IMG";
+        if (video(f)) return "▶";
+        if (audio(f)) return "♪";
+        String e = ext(f.getName()).toUpperCase(Locale.ROOT);
+        if (e.isEmpty()) return "ARQ";
+        return e.length() > 4 ? e.substring(0, 4) : e;
+    }
+
     static String emoji(File f) {
         if (f.isDirectory()) return "📁";
         if (imagem(f)) return "🖼";

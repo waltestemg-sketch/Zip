@@ -20,7 +20,6 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.AbsListView;
 import android.widget.BaseAdapter;
-import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -43,7 +42,8 @@ public class ViewerActivity extends Activity {
     private int idx;
     private FrameLayout area;
     private TextView tvTitulo, tvPos;
-    private Button bAnt, bProx;
+    private ImageView icAnt, icProx;
+    private TextView txAnt, txProx;
     private VideoView video;
     private WebView web;
     private PdfRenderer pdf;
@@ -52,8 +52,6 @@ public class ViewerActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        getWindow().setStatusBarColor(Ui.BG);
-        getWindow().setNavigationBarColor(Ui.BG);
         if (LISTA == null || LISTA.isEmpty()) {
             finish();
             return;
@@ -64,89 +62,115 @@ public class ViewerActivity extends Activity {
         mostrar();
     }
 
+    private LinearLayout itemBarra(int icone, String texto, View.OnClickListener ao, ImageView[] icOut, TextView[] txOut) {
+        LinearLayout it = new LinearLayout(this);
+        it.setOrientation(LinearLayout.VERTICAL);
+        it.setGravity(Gravity.CENTER_HORIZONTAL);
+        it.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 2));
+        ImageView ic = new ImageView(this);
+        ic.setImageDrawable(Icones.de(icone, Ui.TEXT));
+        it.addView(ic, new LinearLayout.LayoutParams(Ui.dp(this, 26), Ui.dp(this, 26)));
+        TextView tx = Ui.txt(this, texto, 12, Ui.TEXT);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.topMargin = Ui.dp(this, 2);
+        it.addView(tx, lp);
+        it.setOnClickListener(ao);
+        Ui.toque(it);
+        if (icOut != null) icOut[0] = ic;
+        if (txOut != null) txOut[0] = tx;
+        return it;
+    }
+
     private void montar() {
         LinearLayout raiz = new LinearLayout(this);
         raiz.setOrientation(LinearLayout.VERTICAL);
-        raiz.setBackgroundColor(Ui.BG);
+        raiz.setBackground(Ui.fundoTela());
 
         LinearLayout topo = new LinearLayout(this);
         topo.setOrientation(LinearLayout.HORIZONTAL);
         topo.setGravity(Gravity.CENTER_VERTICAL);
-        topo.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
-        tvTitulo = Ui.txt(this, "", 14, Ui.TEXT);
+        topo.setPadding(Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8));
+        ImageView bVoltar = new ImageView(this);
+        bVoltar.setImageDrawable(Icones.de(Icones.VOLTAR, Ui.TEXT));
+        bVoltar.setPadding(Ui.dp(this, 9), Ui.dp(this, 9), Ui.dp(this, 9), Ui.dp(this, 9));
+        bVoltar.setOnClickListener(v -> finish());
+        topo.addView(bVoltar, new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44)));
+        LinearLayout tit = new LinearLayout(this);
+        tit.setOrientation(LinearLayout.VERTICAL);
+        tit.setPadding(Ui.dp(this, 6), 0, Ui.dp(this, 6), 0);
+        tvTitulo = Ui.negrito(this, "", 15, Ui.TEXT);
         tvTitulo.setSingleLine(true);
         tvTitulo.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
-        topo.addView(tvTitulo, new LinearLayout.LayoutParams(0, -2, 1f));
-        Button bCom = Ui.btn(this, "Abrir com…", Ui.CARD);
-        LinearLayout.LayoutParams lpc = new LinearLayout.LayoutParams(-2, -2);
-        lpc.leftMargin = Ui.dp(this, 8);
-        topo.addView(bCom, lpc);
+        tvPos = Ui.txt(this, "", 12, Ui.SUB);
+        tit.addView(tvTitulo);
+        tit.addView(tvPos);
+        topo.addView(tit, new LinearLayout.LayoutParams(0, -2, 1f));
         raiz.addView(topo, new LinearLayout.LayoutParams(-1, -2));
 
         area = new FrameLayout(this);
-        area.setBackgroundColor(Color.BLACK);
+        area.setBackgroundColor(0xFF02060D);
         raiz.addView(area, new LinearLayout.LayoutParams(-1, 0, 1f));
 
         LinearLayout barra = new LinearLayout(this);
         barra.setOrientation(LinearLayout.HORIZONTAL);
-        barra.setGravity(Gravity.CENTER_VERTICAL);
-        barra.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
-        Button bVoltar = Ui.btn(this, "Voltar", Ui.CARD);
-        bAnt = Ui.btn(this, "‹ Anterior", Ui.CARD);
-        bProx = Ui.btn(this, "Próximo ›", Ui.CARD);
-        tvPos = Ui.txt(this, "", 12, Ui.SUB);
-        tvPos.setGravity(Gravity.END);
-        barra.addView(bVoltar, new LinearLayout.LayoutParams(-2, -2));
-        LinearLayout.LayoutParams lpa = new LinearLayout.LayoutParams(-2, -2);
-        lpa.leftMargin = Ui.dp(this, 8);
-        barra.addView(bAnt, lpa);
-        LinearLayout.LayoutParams lpp = new LinearLayout.LayoutParams(-2, -2);
-        lpp.leftMargin = Ui.dp(this, 8);
-        barra.addView(bProx, lpp);
-        barra.addView(tvPos, new LinearLayout.LayoutParams(0, -2, 1f));
-        raiz.addView(barra, new LinearLayout.LayoutParams(-1, -2));
+        barra.setBackground(Ui.borda(this, Ui.CARD, 20, Ui.LINHA, 1.5f));
+        barra.setPadding(Ui.dp(this, 6), Ui.dp(this, 8), Ui.dp(this, 6), Ui.dp(this, 8));
+        ImageView[] i1 = new ImageView[1];
+        TextView[] t1 = new TextView[1];
+        ImageView[] i2 = new ImageView[1];
+        TextView[] t2 = new TextView[1];
+        LinearLayout bAnt = itemBarra(Icones.CHEV_E, "Anterior", v -> {
+            if (idx > 0) {
+                idx--;
+                mostrar();
+            }
+        }, i1, t1);
+        icAnt = i1[0];
+        txAnt = t1[0];
+        LinearLayout bDet = itemBarra(Icones.INFO, "Detalhes", v -> detalhes(), null, null);
+        LinearLayout bCom = itemBarra(Icones.ABRIR, "Abrir com…", v -> abrirCom(), null, null);
+        LinearLayout bProx = itemBarra(Icones.CHEV_D, "Próximo", v -> {
+            if (idx < LISTA.size() - 1) {
+                idx++;
+                mostrar();
+            }
+        }, i2, t2);
+        icProx = i2[0];
+        txProx = t2[0];
+        barra.addView(bAnt, new LinearLayout.LayoutParams(0, -2, 1f));
+        barra.addView(bDet, new LinearLayout.LayoutParams(0, -2, 1f));
+        barra.addView(bCom, new LinearLayout.LayoutParams(0, -2, 1f));
+        barra.addView(bProx, new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout externo = new LinearLayout(this);
+        externo.setOrientation(LinearLayout.VERTICAL);
+        int m = Ui.dp(this, 10);
+        externo.setPadding(m, Ui.dp(this, 6), m, m);
+        externo.addView(barra, new LinearLayout.LayoutParams(-1, -2));
+        raiz.addView(externo, new LinearLayout.LayoutParams(-1, -2));
 
         setContentView(raiz);
+    }
 
-        bVoltar.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                finish();
-            }
-        });
-        bAnt.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (idx > 0) {
-                    idx--;
-                    mostrar();
-                }
-            }
-        });
-        bProx.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (idx < LISTA.size() - 1) {
-                    idx++;
-                    mostrar();
-                }
-            }
-        });
-        bCom.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                abrirCom();
-            }
-        });
+    private void detalhes() {
+        File f = LISTA.get(idx);
+        String base = new File(getFilesDir(), "conteudo").getAbsolutePath();
+        String local = f.getParentFile() == null ? "" : f.getParentFile().getAbsolutePath();
+        if (local.startsWith(base)) local = "Início" + local.substring(base.length());
+        Ui.info(this, "Detalhes", "Nome: " + f.getName() + "\nLocal: " + local
+                + "\nTamanho: " + Ui.tam(f.length()) + "\nModificado: " + Ui.dataHora(f.lastModified()));
     }
 
     private void mostrar() {
         limpar();
         File f = LISTA.get(idx);
         tvTitulo.setText(f.getName());
-        tvPos.setText((idx + 1) + "/" + LISTA.size());
-        bAnt.setAlpha(idx > 0 ? 1f : 0.4f);
-        bProx.setAlpha(idx < LISTA.size() - 1 ? 1f : 0.4f);
+        tvPos.setText((idx + 1) + " de " + LISTA.size());
+        float a1 = idx > 0 ? 1f : 0.35f;
+        float a2 = idx < LISTA.size() - 1 ? 1f : 0.35f;
+        icAnt.setAlpha(a1);
+        txAnt.setAlpha(a1);
+        icProx.setAlpha(a2);
+        txProx.setAlpha(a2);
         try {
             if (Tipos.imagem(f)) {
                 mostrarWeb(f, false);
@@ -252,9 +276,9 @@ public class ViewerActivity extends Activity {
         final int w = getResources().getDisplayMetrics().widthPixels;
         final LruCache<Integer, Bitmap> cache = new LruCache<>(6);
         ListView lv = new ListView(this);
-        lv.setDivider(new ColorDrawable(0xFF333333));
+        lv.setDivider(new ColorDrawable(0xFF0B1A2E));
         lv.setDividerHeight(Ui.dp(this, 2));
-        lv.setBackgroundColor(0xFF222222);
+        lv.setBackgroundColor(0xFF0B1A2E);
         lv.setAdapter(new BaseAdapter() {
             @Override
             public int getCount() {
