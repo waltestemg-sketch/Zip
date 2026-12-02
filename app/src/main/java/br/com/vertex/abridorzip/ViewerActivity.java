@@ -538,13 +538,18 @@ public class ViewerActivity extends Activity {
     }
 
     private void mostrarFormatado(final File f) throws Exception {
-        final java.util.List<Formatador.Bloco> todos = Formatador.ler(f);
-        final boolean ics = Tipos.ext(f.getName()).equals("ics");
+        final java.util.List<Formatador.Bloco> todos = new java.util.ArrayList<>();
+        final String ext = Tipos.ext(f.getName());
+        final boolean ics = ext.equals("ics");
+        final boolean json = ext.equals("json");
+        limpar();
+        final int token = mboxToken;
+        final android.os.Handler hd = new android.os.Handler(android.os.Looper.getMainLooper());
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setBackgroundColor(Ui.BG);
         final android.widget.EditText busca = new android.widget.EditText(this);
-        busca.setHint(ics ? "Buscar evento, data ou local" : "Buscar nome ou número de telefone");
+        busca.setHint(ics ? "Buscar evento, data ou local" : (json ? "Buscar no arquivo" : "Buscar nome ou número de telefone"));
         busca.setHintTextColor(Ui.SUB);
         busca.setTextColor(Ui.TEXT);
         busca.setTextSize(15);
@@ -573,8 +578,13 @@ public class ViewerActivity extends Activity {
                 android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
                 int n = 0, lim = 800;
                 for (Formatador.Bloco b : todos) {
-                    boolean ok = q.isEmpty() || b.busca.contains(q)
-                            || (qd.length() >= 3 && b.busca.replaceAll("\\D", "").contains(qd));
+                    boolean ok;
+                    if (b.busca == null) {
+                        ok = q.isEmpty() || contem(b.titulo, q) || contem(b.corpo, q);
+                    } else {
+                        ok = q.isEmpty() || b.busca.contains(q)
+                                || (qd.length() >= 3 && b.busca.replaceAll("\\D", "").contains(qd));
+                    }
                     if (!ok) continue;
                     n++;
                     if (n > lim) continue;
@@ -586,7 +596,7 @@ public class ViewerActivity extends Activity {
                     sb.append('\n');
                 }
                 t.setText(sb);
-                cont.setText(n + " de " + todos.size() + (ics ? " eventos" : " contatos")
+                cont.setText(n + " de " + todos.size() + (ics ? " eventos" : (json ? " itens" : " contatos"))
                         + (n > lim ? " (mostrando " + lim + ", use a busca)" : ""));
             }
         };
@@ -601,7 +611,56 @@ public class ViewerActivity extends Activity {
             public void afterTextChanged(android.text.Editable e) {
             }
         });
-        render.run();
+        cont.setText("Lendo o arquivo…");
+        new Thread(() -> {
+            try {
+                final java.util.List<Formatador.Bloco> r;
+                if (json) {
+                    r = JsonFormatador.ler(f, (n, pct) -> {
+                        if (token != mboxToken) return false;
+                        hd.post(() -> {
+                            if (token == mboxToken) cont.setText("Lendo o arquivo… " + n + " itens (" + pct + "%)");
+                        });
+                        return true;
+                    });
+                } else {
+                    r = Formatador.ler(f);
+                }
+                hd.post(() -> {
+                    if (token != mboxToken) return;
+                    if (r.isEmpty()) {
+                        try {
+                            mostrarTexto(f);
+                        } catch (Throwable t) {
+                            mostrarMsg("Não há nada para mostrar neste arquivo.");
+                        }
+                        return;
+                    }
+                    todos.addAll(r);
+                    render.run();
+                    if (json && r.size() >= JsonFormatador.MAX_ITENS) {
+                        cont.setText(cont.getText() + "  (só os primeiros " + JsonFormatador.MAX_ITENS + ")");
+                    }
+                });
+            } catch (Throwable t) {
+                hd.post(() -> {
+                    if (token != mboxToken) return;
+                    try {
+                        mostrarTexto(f);
+                    } catch (Throwable t2) {
+                        mostrarMsg("Não consegui abrir: " + t.getMessage());
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private static boolean contem(String hay, String ndl) {
+        int n = ndl.length();
+        for (int i = 0, m = hay.length() - n; i <= m; i++) {
+            if (hay.regionMatches(true, i, ndl, 0, n)) return true;
+        }
+        return false;
     }
 
     private void mostrarTexto(File f) throws Exception {

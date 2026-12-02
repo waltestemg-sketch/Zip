@@ -26,7 +26,7 @@ final class Formatador {
 
     static boolean suporta(File f) {
         String e = Tipos.ext(f.getName());
-        return e.equals("ics") || e.equals("vcf");
+        return e.equals("ics") || e.equals("vcf") || e.equals("json");
     }
 
     static List<Bloco> ler(File f) throws Exception {
