@@ -29,9 +29,14 @@ jobs:
       - name: Renomear APK
         run: cp app/build/outputs/apk/release/app-release.apk AbridorZip.apk
 
+      - name: Ler versionCode
+        id: v
+        run: echo "vc=$(grep -oP 'versionCode \K[0-9]+' app/build.gradle)" >> $GITHUB_OUTPUT
+
       - name: Publicar APK na Release
         uses: softprops/action-gh-release@v2
         with:
+          body: versionCode=${{ steps.v.outputs.vc }}
           tag_name: apk-latest
           name: Abridor de ZIP (APK mais recente)
           files: AbridorZip.apk

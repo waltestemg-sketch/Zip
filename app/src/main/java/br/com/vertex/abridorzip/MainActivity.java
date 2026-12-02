@@ -91,6 +91,15 @@ public class MainActivity extends Activity {
         atualizarLista();
         calcularUso();
         tratarIntent(getIntent());
+        if (!ocupado) Atualizador.verificar(this, h);
+    }
+
+    private String versaoApp() {
+        try {
+            return "v" + getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Throwable t) {
+            return "";
+        }
     }
 
     @Override
@@ -619,7 +628,7 @@ public class MainActivity extends Activity {
                 h.post(new Runnable() {
                     @Override
                     public void run() {
-                        tvInfo.setText("Usando " + Ui.tam(t) + "  ·  Livre " + Ui.tam(livre));
+                        tvInfo.setText(versaoApp() + "  ·  Usando " + Ui.tam(t) + "  ·  Livre " + Ui.tam(livre));
                     }
                 });
             }
