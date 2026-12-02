@@ -631,7 +631,7 @@ public class ViewerActivity extends Activity {
                     if (r.isEmpty()) {
                         try {
                             mostrarTexto(f);
-                        } catch (Throwable t) {
+                        } catch (Throwable e1) {
                             mostrarMsg("Não há nada para mostrar neste arquivo.");
                         }
                         return;
@@ -642,13 +642,13 @@ public class ViewerActivity extends Activity {
                         cont.setText(cont.getText() + "  (só os primeiros " + JsonFormatador.MAX_ITENS + ")");
                     }
                 });
-            } catch (Throwable t) {
+            } catch (Throwable e0) {
                 hd.post(() -> {
                     if (token != mboxToken) return;
                     try {
                         mostrarTexto(f);
-                    } catch (Throwable t2) {
-                        mostrarMsg("Não consegui abrir: " + t.getMessage());
+                    } catch (Throwable e2) {
+                        mostrarMsg("Não consegui abrir: " + e0.getMessage());
                     }
                 });
             }
