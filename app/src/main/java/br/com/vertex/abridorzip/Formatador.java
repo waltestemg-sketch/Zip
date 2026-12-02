@@ -84,12 +84,25 @@ final class Formatador {
         return o.toByteArray();
     }
 
+    private static String grupo(String chave) {
+        int dot = chave.indexOf('.');
+        int semi = chave.indexOf(';');
+        return dot >= 0 && (semi < 0 || dot < semi) ? chave.substring(0, dot) : "";
+    }
+
+    private static String semGrupo(String chave) {
+        String g = grupo(chave);
+        return g.isEmpty() ? chave : chave.substring(g.length() + 1);
+    }
+
     private static String nome(String chave) {
+        chave = semGrupo(chave);
         int i = chave.indexOf(';');
         return (i < 0 ? chave : chave.substring(0, i)).toUpperCase(Locale.ROOT);
     }
 
     private static String param(String chave) {
+        chave = semGrupo(chave);
         int i = chave.indexOf(';');
         return i < 0 ? "" : chave.substring(i + 1);
     }
@@ -165,14 +178,22 @@ final class Formatador {
         StringBuilder sb = new StringBuilder();
         StringBuilder digitos = new StringBuilder();
         String fn = null, n = null;
+        java.util.Map<String, String> rotulos = new java.util.HashMap<>();
+        for (String[] kv : c) {
+            if (nome(kv[0]).equals("X-ABLABEL")) {
+                String r = limpa(kv[1]).replace("_$!<", "").replace(">!$_", "");
+                rotulos.put(grupo(kv[0]), r);
+            }
+        }
         for (String[] kv : c) {
             String k = nome(kv[0]);
             String v = limpa(kv[1]);
             if (v.isEmpty()) continue;
+            String rot = rotulos.get(grupo(kv[0]));
             if (k.equals("FN")) fn = v;
             else if (k.equals("N")) n = v.replace(";", " ").trim();
             else if (k.equals("TEL")) {
-                sb.append(tipoTel(param(kv[0]))).append(": ").append(v).append('\n');
+                sb.append(rot != null && !rot.isEmpty() ? rot : tipoTel(param(kv[0]))).append(": ").append(v).append('\n');
                 digitos.append(' ').append(v.replaceAll("\\D", ""));
             } else if (k.equals("EMAIL")) sb.append("E-mail: ").append(v).append('\n');
             else if (k.equals("ORG")) sb.append("Empresa: ").append(v.replace(";", " ").trim()).append('\n');
